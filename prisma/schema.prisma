@@ -1,0 +1,95 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String       @id @default(cuid())
+  email       String       @unique
+  password    String
+  name        String
+  tournaments Tournament[]
+  createdAt   DateTime     @default(now())
+}
+
+model Tournament {
+  id           String   @id @default(cuid())
+  name         String
+  date         DateTime
+  format       String   // SINGLE_ELIMINATION, GROUP_AND_KNOCKOUT, ROUND_ROBIN
+  setsPerMatch Int      @default(5) // 5 or 7
+  status       String   @default("DRAFT") // DRAFT, GROUP_STAGE, KNOCKOUT, FINISHED
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  players      Player[]
+  groups       Group[]
+  matches      Match[]
+  createdAt    DateTime @default(now())
+}
+
+model Player {
+  id           String        @id @default(cuid())
+  name         String
+  ranking      Int           @default(0)
+  tournamentId String
+  tournament   Tournament    @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  groupPlayers GroupPlayer[]
+  matchesAs1   Match[]       @relation("Player1")
+  matchesAs2   Match[]       @relation("Player2")
+  matchWinner  Match[]       @relation("MatchWinner")
+}
+
+model Group {
+  id           String        @id @default(cuid())
+  name         String
+  tournamentId String
+  tournament   Tournament    @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  players      GroupPlayer[]
+  matches      Match[]
+}
+
+model GroupPlayer {
+  id       String @id @default(cuid())
+  groupId  String
+  group    Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  playerId String
+  player   Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, playerId])
+}
+
+model Match {
+  id              String     @id @default(cuid())
+  tournamentId    String
+  tournament      Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  player1Id       String?
+  player1         Player?    @relation("Player1", fields: [player1Id], references: [id])
+  player2Id       String?
+  player2         Player?    @relation("Player2", fields: [player2Id], references: [id])
+  winnerId        String?
+  winner          Player?    @relation("MatchWinner", fields: [winnerId], references: [id])
+  stage           String     // GROUP, KNOCKOUT_A, KNOCKOUT_B
+  groupId         String?
+  group           Group?     @relation(fields: [groupId], references: [id])
+  bracketRound    Int?       // 1=final, 2=semi, 4=quarter, etc.
+  bracketPosition Int?       // position within the round
+  walkover        Boolean    @default(false)
+  sets            GameSet[]
+  createdAt       DateTime   @default(now())
+}
+
+model GameSet {
+  id           String @id @default(cuid())
+  matchId      String
+  match        Match  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  setNumber    Int
+  player1Score Int    @default(0)
+  player2Score Int    @default(0)
+
+  @@unique([matchId, setNumber])
+}
